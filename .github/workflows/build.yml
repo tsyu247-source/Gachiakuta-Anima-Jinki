@@ -1,0 +1,50 @@
+name: Compilar Gachiakuta
+on:
+  push:
+    paths:
+      - 'Gachiakuta-*.zip'
+      - 'src/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar projeto
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f build.gradle ]]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            archive=$(find . -maxdepth 1 -type f -name 'Gachiakuta-*.zip' | sort | head -n 1)
+            if [[ -z "$archive" ]]; then
+              echo "::error::Envie o ZIP do projeto para a raiz do repositorio."
+              exit 1
+            fi
+            mkdir -p _project
+            unzip -q "$archive" -d _project
+            project=$(find _project -maxdepth 3 -name build.gradle -not -path '*/bootstrap/*' -printf '%h\n' | head -n 1)
+            test -n "$project"
+            echo "PROJECT_DIR=$project" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.1.1'
+      - name: Compilar e reobfuscar
+        run: gradle --no-daemon -p "$PROJECT_DIR" clean build --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gachiakuta-jar
+          path: ${{ env.PROJECT_DIR }}/build/libs/gachiakuta-anima-jinki-0.1.0.jar
+          if-no-files-found: error
